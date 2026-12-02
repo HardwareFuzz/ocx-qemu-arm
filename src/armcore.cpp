@@ -132,6 +132,7 @@ namespace ocx { namespace arm {
         TLB_FLUSH_PAGE          = 0x02,
         TLB_FLUSH_MMUIDX        = 0x03,
         TLB_FLUSH_PAGE_MMUIDX   = 0x04,
+        TB_FLUSH                = 0x05,
     };
 
     enum arm_generic_timer_type {
@@ -253,6 +254,7 @@ namespace ocx { namespace arm {
         static void helper_tlb_cluster_flush_mmuidx(void* cpu, uint16_t map);
         static void helper_tlb_cluster_flush_page_mmuidx(void* cpu, u64 addr,
                                                          uint16_t map);
+        static void helper_tb_cluster_flush(void* cpu);
 
         static void helper_breakpoint(void* cpu, u64 addr);
         static void helper_watchpoint(void* cpu, u64 addr, u64 size, u64 data,
@@ -312,6 +314,10 @@ namespace ocx { namespace arm {
                                       &helper_tlb_cluster_flush_mmuidx,
                                       &helper_tlb_cluster_flush_page_mmuidx);
         ERROR_ON(ret != UC_ERR_OK, "cannot setup cluster callbacks: %s",
+                      uc_strerror(ret));
+
+        ret = uc_register_tb_cluster(m_uc, this, &helper_tb_cluster_flush);
+        ERROR_ON(ret != UC_ERR_OK, "cannot setup tb cluster callback: %s",
                       uc_strerror(ret));
 
         // setup debug callbacks
@@ -628,6 +634,9 @@ namespace ocx { namespace arm {
             ERROR_ON(ret != UC_ERR_OK, "failed to flush TLB entry");
             break;
         }
+        case TB_FLUSH:
+            tb_flush();
+            break;
         default:
             ERROR("unknown syscall id (%d)", callno);
             break;
@@ -993,6 +1002,12 @@ namespace ocx { namespace arm {
         core* cpu = (core*)opaque;
         shared_ptr<void> arg(new flush_page_mmuidx_args { addr, idxmap });
         cpu->m_env.broadcast_syscall(TLB_FLUSH_PAGE_MMUIDX, std::move(arg), true);
+    }
+
+    void core::helper_tb_cluster_flush(void* opaque) {
+        core* cpu = (core*)opaque;
+        shared_ptr<void> arg(nullptr);
+        cpu->m_env.broadcast_syscall(TB_FLUSH, std::move(arg), true);
     }
 
     void core::helper_breakpoint(void* opaque, u64 addr) {
