@@ -890,7 +890,7 @@ namespace ocx { namespace arm {
 
         core* cpu = (core*)opaque;
 
-        if (ticks == UINT64_MAX) {
+        if (ticks == UINT64_MAX || clock == 0) {
             cpu->m_env.cancel(idx);
             return;
         }
